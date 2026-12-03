@@ -1,11 +1,4 @@
-"""CPU scheduling algorithms and performance metrics.
-
-Algorithms:
-- FCFS: First Come First Served (non-preemptive)
-- SJF: Shortest Job First (non-preemptive)
-- Priority: non-preemptive; lower number means higher priority
-- Round Robin: preemptive time-slicing
-"""
+"""CPU scheduling algorithms and performance metrics."""
 from collections import deque
 from typing import Dict, List, Tuple
 
@@ -17,80 +10,33 @@ def validate_processes(processes: pd.DataFrame) -> List[dict]:
     missing = required.difference(processes.columns)
     if missing:
         raise ValueError(f"Missing required columns: {', '.join(sorted(missing))}")
-
-    rows = processes[list(required)].to_dict("records")
+    rows = processes[["pid", "arrival_time", "burst_time", "priority"]].to_dict("records")
     if not rows:
         raise ValueError("Add at least one process.")
 
-    seen = set()
-    clean = []
+    clean, seen = [], set()
     for row in rows:
         pid = str(row["pid"]).strip()
-        if not pid:
+        if not pid or pid.lower() == "nan":
             raise ValueError("Process IDs cannot be empty.")
         if pid in seen:
             raise ValueError(f"Duplicate process ID: {pid}")
         seen.add(pid)
-
         values = {}
         for key in ("arrival_time", "burst_time", "priority"):
             try:
-                value = int(row[key])
-            except (TypeError, ValueError):
+                number = int(row[key])
+                if float(row[key]) != number:
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
                 raise ValueError(f"{key.replace('_', ' ').title()} for {pid} must be an integer.")
-            values[key] = value
-
+            values[key] = number
         if values["arrival_time"] < 0:
             raise ValueError("Arrival time cannot be negative.")
         if values["burst_time"] <= 0:
             raise ValueError("Burst time must be greater than zero.")
         clean.append({"pid": pid, **values})
     return sorted(clean, key=lambda p: (p["arrival_time"], p["pid"]))
-
-
-def _metrics(processes: List[dict], segments: List[dict]) -> Tuple[pd.DataFrame, dict]:
-    by_pid = {p["pid"]: p for p in processes}
-    starts: Dict[str, int] = {}
-    finishes: Dict[str, int] = {}
-    for seg in segments:
-        if seg["pid"] is None:
-            continue
-        pid = seg["pid"]
-        starts[pid] = min(starts.get(pid, seg["start"]), seg["start"])
-        finishes[pid] = seg["end"]
-
-    rows = []
-    for p in processes:
-        pid = p["pid"]
-        completion = finishes[pid]
-        turnaround = completion - p["arrival_time"]
-        waiting = turnaround - p["burst_time"]
-        response = starts[pid] - p["arrival_time"]
-        rows.append({
-            "PID": pid,
-            "Arrival Time": p["arrival_time"],
-            "Burst Time": p["burst_time"],
-            "Priority": p["priority"],
-            "Start Time": starts[pid],
-            "Completion Time": completion,
-            "Turnaround Time": turnaround,
-            "Waiting Time": waiting,
-            "Response Time": response,
-        })
-
-    result = pd.DataFrame(rows)
-    total_time = max((s["end"] for s in segments), default=0) - min(
-        (s["start"] for s in segments), default=0
-    )
-    busy_time = sum(s["end"] - s["start"] for s in segments if s["pid"] is not None)
-    summary = {
-        "Average Waiting Time": result["Waiting Time"].mean(),
-        "Average Turnaround Time": result["Turnaround Time"].mean(),
-        "Average Response Time": result["Response Time"].mean(),
-        "CPU Utilization (%)": (busy_time / total_time * 100) if total_time else 0.0,
-        "Throughput": (len(processes) / total_time) if total_time else 0.0,
-    }
-    return result, summary
 
 
 def _append_segment(segments: List[dict], pid, start: int, end: int) -> None:
@@ -102,12 +48,49 @@ def _append_segment(segments: List[dict], pid, start: int, end: int) -> None:
         segments.append({"pid": pid, "start": start, "end": end})
 
 
-def _non_preemptive(processes: List[dict], algorithm: str) -> dict:
-    pending = processes[:]
-    completed = []
-    segments = []
-    time = 0
+def _metrics(processes: List[dict], segments: List[dict]) -> Tuple[pd.DataFrame, dict]:
+    starts: Dict[str, int] = {}
+    finishes: Dict[str, int] = {}
+    for seg in segments:
+        pid = seg["pid"]
+        if pid is None:
+            continue
+        starts[pid] = min(starts.get(pid, seg["start"]), seg["start"])
+        finishes[pid] = seg["end"]
 
+    rows = []
+    for p in processes:
+        pid = p["pid"]
+        completion = finishes[pid]
+        turnaround = completion - p["arrival_time"]
+        rows.append({
+            "PID": pid,
+            "Arrival Time": p["arrival_time"],
+            "Burst Time": p["burst_time"],
+            "Priority": p["priority"],
+            "First CPU Start": starts[pid],
+            "Completion Time": completion,
+            "Turnaround Time": turnaround,
+            "Waiting Time": turnaround - p["burst_time"],
+            "Response Time": starts[pid] - p["arrival_time"],
+        })
+    result = pd.DataFrame(rows)
+    total_time = max((s["end"] for s in segments), default=0)
+    busy_time = sum(s["end"] - s["start"] for s in segments if s["pid"] is not None)
+    summary = {
+        "Average Waiting Time": result["Waiting Time"].mean(),
+        "Average Turnaround Time": result["Turnaround Time"].mean(),
+        "Average Response Time": result["Response Time"].mean(),
+        "CPU Utilization (%)": (busy_time / total_time * 100) if total_time else 0.0,
+        "Throughput": (len(processes) / total_time) if total_time else 0.0,
+        "Total Execution Time": total_time,
+        "CPU Busy Time": busy_time,
+    }
+    return result, summary
+
+
+def _non_preemptive(processes: List[dict], algorithm: str) -> dict:
+    pending, segments, time = processes[:], [], 0
     while pending:
         ready = [p for p in pending if p["arrival_time"] <= time]
         if not ready:
@@ -115,20 +98,41 @@ def _non_preemptive(processes: List[dict], algorithm: str) -> dict:
             _append_segment(segments, None, time, next_arrival)
             time = next_arrival
             ready = [p for p in pending if p["arrival_time"] <= time]
-
         if algorithm == "FCFS":
             chosen = min(ready, key=lambda p: (p["arrival_time"], p["pid"]))
         elif algorithm == "SJF":
             chosen = min(ready, key=lambda p: (p["burst_time"], p["arrival_time"], p["pid"]))
-        else:  # Priority: smaller number means higher priority
+        else:
             chosen = min(ready, key=lambda p: (p["priority"], p["arrival_time"], p["pid"]))
-
         start = time
         time += chosen["burst_time"]
         _append_segment(segments, chosen["pid"], start, time)
-        completed.append(chosen)
         pending.remove(chosen)
+    table, summary = _metrics(processes, segments)
+    return {"algorithm": algorithm, "segments": segments, "table": table, "summary": summary}
 
+
+def _preemptive(processes: List[dict], algorithm: str) -> dict:
+    remaining = {p["pid"]: p["burst_time"] for p in processes}
+    by_pid = {p["pid"]: p for p in processes}
+    segments, time, completed = [], 0, 0
+    while completed < len(processes):
+        ready = [p for p in processes if p["arrival_time"] <= time and remaining[p["pid"]] > 0]
+        if not ready:
+            next_arrival = min(p["arrival_time"] for p in processes if remaining[p["pid"]] > 0)
+            _append_segment(segments, None, time, next_arrival)
+            time = next_arrival
+            continue
+        if algorithm == "SRTF":
+            chosen = min(ready, key=lambda p: (remaining[p["pid"]], p["arrival_time"], p["pid"]))
+        else:
+            chosen = min(ready, key=lambda p: (p["priority"], p["arrival_time"], p["pid"]))
+        pid = chosen["pid"]
+        _append_segment(segments, pid, time, time + 1)
+        remaining[pid] -= 1
+        time += 1
+        if remaining[pid] == 0:
+            completed += 1
     table, summary = _metrics(processes, segments)
     return {"algorithm": algorithm, "segments": segments, "table": table, "summary": summary}
 
@@ -145,18 +149,21 @@ def priority_scheduling(processes: pd.DataFrame) -> dict:
     return _non_preemptive(validate_processes(processes), "Priority")
 
 
+def srtf(processes: pd.DataFrame) -> dict:
+    return _preemptive(validate_processes(processes), "SRTF")
+
+
+def preemptive_priority(processes: pd.DataFrame) -> dict:
+    return _preemptive(validate_processes(processes), "Preemptive Priority")
+
+
 def round_robin(processes: pd.DataFrame, quantum: int) -> dict:
     clean = validate_processes(processes)
     if not isinstance(quantum, int) or quantum <= 0:
         raise ValueError("Time quantum must be a positive integer.")
-
     pending = sorted(clean, key=lambda p: (p["arrival_time"], p["pid"]))
     remaining = {p["pid"]: p["burst_time"] for p in pending}
-    ready = deque()
-    segments = []
-    time = 0
-    index = 0
-
+    ready, segments, time, index = deque(), [], 0, 0
     while index < len(pending) or ready:
         if not ready:
             if index < len(pending) and time < pending[index]["arrival_time"]:
@@ -166,26 +173,26 @@ def round_robin(processes: pd.DataFrame, quantum: int) -> dict:
             while index < len(pending) and pending[index]["arrival_time"] <= time:
                 ready.append(pending[index])
                 index += 1
-
         current = ready.popleft()
-        run_for = min(quantum, remaining[current["pid"]])
+        pid = current["pid"]
+        run_for = min(quantum, remaining[pid])
         start = time
         time += run_for
-        remaining[current["pid"]] -= run_for
-        _append_segment(segments, current["pid"], start, time)
-
+        remaining[pid] -= run_for
+        _append_segment(segments, pid, start, time)
         while index < len(pending) and pending[index]["arrival_time"] <= time:
             ready.append(pending[index])
             index += 1
-        if remaining[current["pid"]] > 0:
+        if remaining[pid] > 0:
             ready.append(current)
-
     table, summary = _metrics(clean, segments)
     return {"algorithm": "Round Robin", "segments": segments, "table": table, "summary": summary}
 
 
 ALGORITHMS = {
     "FCFS": fcfs,
-    "SJF": sjf,
-    "Priority": priority_scheduling,
+    "SJF (Non-preemptive)": sjf,
+    "SRTF (Preemptive SJF)": srtf,
+    "Priority (Non-preemptive)": priority_scheduling,
+    "Priority (Preemptive)": preemptive_priority,
 }
