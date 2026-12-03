@@ -1,17 +1,32 @@
 # CPU Scheduling Lab
 
-An interactive Operating Systems mini-project for visualizing CPU scheduling algorithms and comparing their performance.
+A colourful interactive Operating Systems mini-project for simulating, visualizing, and comparing CPU scheduling algorithms.
+
+## Scheduling algorithms
+
+1. FCFS — First Come First Served (non-preemptive)
+2. SJF — Shortest Job First (non-preemptive)
+3. SRTF — Shortest Remaining Time First (preemptive SJF)
+4. HRRN — Highest Response Ratio Next (non-preemptive)
+5. Priority Scheduling (non-preemptive)
+6. Priority Scheduling (preemptive)
+7. Round Robin — configurable time quantum
+8. MLFQ — simplified three-level Multilevel Feedback Queue (quanta 2, 4, 8)
+
+Priority convention: smaller numeric value means higher priority.
 
 ## Features
 
-- Six algorithms: FCFS, non-preemptive SJF, preemptive SRTF, non-preemptive Priority, preemptive Priority, and Round Robin.
-- Editable process table and random workload generator.
-- Colour-coded Gantt chart with CPU idle intervals and step-by-step segment reveal.
-- Completion, turnaround, waiting, and response-time calculations.
-- CPU utilization and throughput metrics.
-- Compare algorithms on the same workload with performance charts.
-- Export process results as CSV and Gantt chart as PNG.
-- Built-in learning section with formulas and algorithm explanations.
+- Editable process input with arrival time, burst time and priority.
+- Random workload generator and sample workload reset.
+- Colour-coded Gantt chart with CPU idle intervals and segment reveal slider.
+- Per-process completion, turnaround, waiting and response times.
+- Average and maximum waiting time, waiting-time standard deviation, CPU utilization, throughput, CPU busy/idle time and context-switch count.
+- Workload and fairness indicators.
+- Compare all supported algorithms on the same workload.
+- Round Robin quantum analyzer to study quantum size vs waiting time and context switches.
+- Export process metrics as CSV, Gantt chart as PNG and a text report.
+- Built-in learning lab with definitions, formulas and algorithm explanations.
 
 ## Tech stack
 
@@ -28,26 +43,32 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Open the local URL printed by Streamlit (normally http://localhost:8501).
+Open the local URL printed by Streamlit, normally http://localhost:8501.
 
-## Process inputs
+## Process input fields
 
 | Field | Meaning |
 |---|---|
 | PID | Unique process identifier |
 | Arrival Time (AT) | Time when process enters the ready queue |
 | Burst Time (BT) | CPU time required |
-| Priority | Smaller value means higher priority |
+| Priority | Smaller number means higher priority |
 
 Arrival time must be a non-negative integer. Burst time and Round Robin quantum must be positive integers.
 
-## Metrics
+## Metric formulas
 
 - Turnaround Time = Completion Time − Arrival Time
 - Waiting Time = Turnaround Time − Burst Time
 - Response Time = First CPU Start − Arrival Time
 - CPU Utilization = CPU Busy Time ÷ Total Execution Time × 100
 - Throughput = Number of Processes ÷ Total Execution Time
+
+Context switches count transitions directly between different running processes; idle-to-process transitions are excluded.
+
+## MLFQ model assumptions
+
+The included MLFQ is an educational simplified model with three queues. New processes enter Q0. A process that uses its full queue time quantum and remains unfinished is demoted to the next queue. Queue time quanta are 2, 4 and 8 time units. It does not implement periodic priority boosts or configurable I/O blocking.
 
 ## Project structure
 
