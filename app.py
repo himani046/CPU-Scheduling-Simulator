@@ -47,6 +47,14 @@ with st.sidebar:
     st.markdown("## 🎛️ Simulation controls")
     algorithm = st.selectbox("Scheduling algorithm", ALGORITHM_NAMES)
     quantum = st.number_input("Round Robin time quantum", 1, 30, 2) if algorithm == "Round Robin" else 2
+    if algorithm == "MLFQ":
+        st.caption("Set the time quantum for each feedback queue.")
+        q0 = st.number_input("Q0 quantum", 1, 10, 2)
+        q1 = st.number_input("Q1 quantum", 2, 20, 4)
+        q2 = st.number_input("Q2 quantum", 3, 30, 8)
+        mlfq_quanta = (int(q0), int(q1), int(q2))
+    else:
+        mlfq_quanta = (2, 4, 8)
     st.caption("Priority rule: smaller number = higher priority.")
     st.divider()
     st.markdown("### 🎲 Workload generator")
@@ -96,7 +104,7 @@ if run_clicked:
         if algorithm == "Round Robin":
             result = round_robin(edited,int(quantum))
         elif algorithm == "MLFQ":
-            result = mlfq(edited)
+            result = mlfq(edited, quanta=mlfq_quanta)
         else:
             result = ALGORITHMS[algorithm](edited)
         st.session_state.last_result = result
