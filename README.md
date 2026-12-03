@@ -68,7 +68,7 @@ Context switches count transitions directly between different running processes;
 
 ## MLFQ model assumptions
 
-The included MLFQ is an educational simplified model with three queues. New processes enter Q0. A process that uses its full queue time quantum and remains unfinished is demoted to the next queue. Queue time quanta are 2, 4 and 8 time units. It does not implement periodic priority boosts or configurable I/O blocking.
+The included MLFQ is an educational simplified model with three queues. New processes enter Q0. A process that uses its full queue time quantum and remains unfinished is demoted to the next queue. The dashboard lets you configure each queue's time quantum (defaults: 2, 4 and 8). It does not implement periodic priority boosts or configurable I/O blocking.
 
 ## Project structure
 
