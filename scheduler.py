@@ -82,10 +82,11 @@ def _metrics(processes: List[dict], segments: List[dict], algorithm: str) -> Tup
     total_time = max((s["end"] for s in segments), default=0)
     busy_time = sum(s["end"] - s["start"] for s in segments if s["pid"] is not None)
     idle_time = total_time - busy_time
-    cpu_segments = [s for s in segments if s["pid"] is not None]
     context_switches = sum(
-        1 for previous, current in zip(cpu_segments, cpu_segments[1:])
-        if previous["pid"] != current["pid"]
+        1 for previous, current in zip(segments, segments[1:])
+        if previous["pid"] is not None
+        and current["pid"] is not None
+        and previous["pid"] != current["pid"]
     )
     avg_wait = float(table["Waiting Time"].mean())
     wait_std = float(table["Waiting Time"].std(ddof=0))
